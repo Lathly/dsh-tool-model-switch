@@ -1,21 +1,64 @@
 {
-  "extends": "../../../tsconfig.base.json",
+  "extends": "../deepseek-harness/tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "lib/types"
+    "outDir": "lib",
+    "declaration": true,
+    "declarationDir": "lib/types",
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      "../deepseek-harness/node_modules/@types"
+    ],
+    "paths": {
+      "@deepseek-ai/dsh-api-session-controller": [
+        "../deepseek-harness/packages/api/session-controller/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-api-settings-controller": [
+        "../deepseek-harness/packages/api/settings-controller/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-api-settings-controller/types": [
+        "../deepseek-harness/packages/api/settings-controller/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-agent": [
+        "../deepseek-harness/packages/core/agent/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-llm": [
+        "../deepseek-harness/packages/llm/llm/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-session": [
+        "../deepseek-harness/packages/core/session/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-session/types": [
+        "../deepseek-harness/packages/core/session/src/types.ts"
+      ],
+      "@deepseek-ai/dsh-system-prompt": [
+        "../deepseek-harness/packages/core/system-prompt/src/index.ts"
+      ],
+      "@deepseek-ai/dsh-tools": [
+        "../deepseek-harness/packages/core/tools/src/index.ts"
+      ],
+      "@deepseek-ai/cordis": [
+        "../deepseek-harness/vendor/cordis/src/index.ts"
+      ]
+    }
   },
   "include": [
     "src"
   ],
   "references": [
     {
-      "path": "../../../vendor/cordis"
+      "path": "../deepseek-harness/vendor/cordis"
     },
     {
-      "path": "../../core/tools"
+      "path": "../deepseek-harness/packages/core/tools"
     },
     {
-      "path": "../../api/session-controller/tsconfig.host.json"
+      "path": "../deepseek-harness/packages/api/session-controller/tsconfig.host.json"
+    },
+    {
+      "path": "../deepseek-harness/packages/api/settings-controller"
     }
   ]
 }

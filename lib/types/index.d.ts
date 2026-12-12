@@ -5,53 +5,74 @@
  * for the Session's next request, and persists it as the deployment default
  * for new sessions. `list_models` reports the routable providers and models
  * so the agent can pick a route. Deployments that mount no session controller
- * (headless, SDK) fail the calls loudly at call time.
+ * (headless, SDK) fail the calls loudly at call time. Named exports preserve
+ * loader injection metadata.
  *
- * The optional `fallback` priority list is consulted when the requested route
- * is not currently live in the model catalog, so an agent that cannot reach its
- * first choice still lands on a working route. Named exports preserve loader
- * injection metadata.
+ * The two halves live on different services as of DSH 0.3.0: the read side
+ * (the catalog) moved to the `settingsController` service with the `models`
+ * remote namespace, while `session/selectModel` stayed on `sessionController`.
+ * A build pinned to the pre-0.3.0 layout calls `sessionController.modelCatalog()`
+ * and fails at call time with `controller.modelCatalog is not a function` —
+ * `switch_model` survives that break and `list_models` does not, which is why
+ * the catalog is read through one helper naming both halves.
+ * Type-only imports keep both packages out of the runtime dependency set.
+ *
+ * `switch_model` runs a switch-time fallback ladder: the requested route is
+ * tried first, then each entry of the plugin's `fallback` config (priority 1,
+ * 2, ...). The first route live in the controller's catalog wins; when none of
+ * the candidates are live the call fails with the catalog's provider-failure
+ * messages. An in-turn retry (the response itself dying mid-stream) is not
+ * reachable from the plugin layer and is tracked separately.
  * @module @deepseek-ai/dsh-tool-model-switch
  */
 import type { Context } from '@deepseek-ai/cordis';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 export declare const name = "tool-model-switch";
 export declare const inject: string[];
-/**
- * One entry of the `fallback` priority list: an alternate provider/model route
- * the `switch_model` tool tries after the requested route, in list order.
- */
+/** One alternative route the fallback ladder can fall back to. */
 export interface FallbackRoute {
-  provider: string;
-  model: string;
-  reasoning_effort?: string;
+    /** Registered provider route id, for example `llamacpp` or `xai`. */
+    provider: string;
+    /** Provider-owned model id, for example `Qwen3.8-27B-Ridge` or `grok-4.6`. */
+    model: string;
+    /** Adapter-owned reasoning effort; omit to follow the provider default. */
+    reasoning_effort?: string;
 }
 /**
- * Row config for the plugin: the ordered list of fallback routes to try when
- * the requested route is unavailable.
+ * Plugin config, supplied by the row the deployment mounts the plugin on.
+ * `fallback` is the priority ladder `switch_model` walks when the requested
+ * route is not live. Omit (or leave empty) for no fallback — the requested
+ * route is then the only candidate and the call fails if it is not live.
  */
 export interface Config {
-  fallback?: readonly FallbackRoute[];
+    fallback?: readonly FallbackRoute[];
 }
 /**
- * Validate a raw config value into a normalized {@link Config}. Accepts
- * `undefined`/`null` (no fallback) and rejects non-object config, non-list
- * `fallback`, and entries missing a provider or model.
- * @param value - the raw config.
- * @returns the validated config.
+ * Validate the row config. Throws with a fixed, deployment-actionable message
+ * on a malformed `fallback` list so a misconfiguration fails loud at load.
  */
 export declare function validateConfig(value: unknown): Config;
-declare const Config: {
-  readonly '~standard': {
-    readonly version: 1;
-    readonly validate: (value: unknown) => Config;
-  };
-};
-export { Config };
+/**
+ * Standard-schema validator the composition reads as `Plugin.Config` and applies
+ * to the row's config before the plugin starts (`runtime.Config['~standard'].validate`),
+ * so the priority list is validated at load rather than trusted raw. Mirrors
+ * {@link validateConfig}; `apply` re-validates regardless, so this is belt and
+ * braces.
+ *
+ * The envelope is the standard-schema v1 shape cordis expects. Returning the
+ * validated config directly — which is what this export did until DSH 0.3.0 —
+ * made `resolveConfig()` read `result.issues` as absent and then hand back
+ * `result.value`: an `undefined` the plugin silently degraded into "no fallback
+ * configured", collapsing the ladder to the requested route with no error.
+ */
+export declare const Config: StandardSchemaV1<unknown, Config>;
 /**
  * Register the `switch_model` and `list_models` tools on `ctx.tools`. Both
- * delegate to the `sessionController` service lazily, so the package mounts
- * in every preset; only a call in a controller-less deployment fails.
+ * delegate to Host services lazily — the catalog through `settingsController`,
+ * the selection through `sessionController` — so the package mounts in every
+ * preset; only a call in a deployment lacking the service it needs fails.
  * @param ctx - registrant context carrying the tool registry.
- * @param config - the row config (validated against `validateConfig`).
+ * @param config - the row config, validated; its `fallback` list drives the ladder.
  */
 export declare function apply(ctx: Context, config?: Config): void;
+//# sourceMappingURL=index.d.ts.map

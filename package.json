@@ -1,7 +1,7 @@
 {
   "name": "@lathly/dsh-tool-model-switch",
   "description": "DSH model switching tool \u2014 switch_model and list_models tools for runtime LLM route selection",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,6 +14,14 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
   "exports": {
     ".": {
       "types": "./lib/types/index.d.ts",
@@ -27,8 +35,14 @@
     "cordis.patch.yml"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "^0.1.0",
-    "@deepseek-ai/dsh-tools": "^0.1.0"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
+    "@standard-schema/spec": "^1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
   },
   "dsh": {
     "bundle": {

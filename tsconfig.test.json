@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "declarationDir": null,
+    "composite": false,
+    "paths": {
+      "@deepseek-ai/dsh-tool-model-switch": [
+        "./src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "tests",
+    "vitest.config.ts"
+  ],
+  "references": []
+}

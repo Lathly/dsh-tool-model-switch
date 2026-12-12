@@ -8,6 +8,15 @@
  * (headless, SDK) fail the calls loudly at call time. Named exports preserve
  * loader injection metadata.
  *
+ * The two halves live on different services as of DSH 0.3.0: the read side
+ * (the catalog) moved to the `settingsController` service with the `models`
+ * remote namespace, while `session/selectModel` stayed on `sessionController`.
+ * A build pinned to the pre-0.3.0 layout calls `sessionController.modelCatalog()`
+ * and fails at call time with `controller.modelCatalog is not a function` —
+ * `switch_model` survives that break and `list_models` does not, which is why
+ * the catalog is read through one helper naming both halves.
+ * Type-only imports keep both packages out of the runtime dependency set.
+ *
  * `switch_model` runs a switch-time fallback ladder: the requested route is
  * tried first, then each entry of the plugin's `fallback` config (priority 1,
  * 2, ...). The first route live in the controller's catalog wins; when none of
@@ -19,9 +28,15 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-// Type-only: resolves the optional `ctx.sessionController` service declaration
-// and the request/value types the tools delegate through.
-import type { ModelCatalog, SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller'
+// Type-only, and the same declaration cordis itself validates against:
+// `resolveConfig()` calls `Config['~standard'].validate(raw)` and keeps
+// `result.value` (vendor/cordis/src/fiber.ts:81-90).
+import type { StandardSchemaV1 } from '@standard-schema/spec'
+// Type-only: resolves the two optional service declarations (`ctx.sessionController`
+// for the selection, `ctx.settingsController` for the catalog) and the request
+// value types the tools delegate through. Erased at compile time.
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type { SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller'
 
 export const name = 'tool-model-switch'
 export const inject = ['tools']
@@ -85,11 +100,24 @@ export function validateConfig(value: unknown): Config {
  * so the priority list is validated at load rather than trusted raw. Mirrors
  * {@link validateConfig}; `apply` re-validates regardless, so this is belt and
  * braces.
+ *
+ * The envelope is the standard-schema v1 shape cordis expects. Returning the
+ * validated config directly — which is what this export did until DSH 0.3.0 —
+ * made `resolveConfig()` read `result.issues` as absent and then hand back
+ * `result.value`: an `undefined` the plugin silently degraded into "no fallback
+ * configured", collapsing the ladder to the requested route with no error.
  */
-export const Config: { readonly '~standard': { readonly version: 1; readonly validate: (value: unknown) => Config } } = {
+export const Config: StandardSchemaV1<unknown, Config> = {
   '~standard': {
     version: 1,
-    validate: (value) => validateConfig(value),
+    vendor: 'dsh-tool-model-switch',
+    validate: (value: unknown): StandardSchemaV1.Result<Config> => {
+      try {
+        return { value: validateConfig(value) }
+      } catch (error) {
+        return { issues: [{ message: error instanceof Error ? error.message : String(error) }] }
+      }
+    },
   },
 }
 
@@ -104,9 +132,25 @@ const LIST_MODELS_DESCRIPTION =
   + 'and any providers whose catalog failed to load. Call it before switch_model.'
 
 /**
+ * Read the model catalog from the service that owns it, failing with this
+ * plugin's own words rather than a bare `... is not a function`. Absent in a
+ * headless/SDK deployment that mounts no settings controller.
+ * @param ctx - the registrant context, read lazily so a catalog-less deployment
+ *   keeps the tools visible and fails only at call time.
+ */
+async function readModelCatalog(ctx: Context): Promise<ModelCatalog> {
+  const settings = ctx.get('settingsController')
+  if (settings === undefined) {
+    throw new Error('the settings controller is not available in this deployment — it owns the model catalog')
+  }
+  return await settings.catalog()
+}
+
+/**
  * Register the `switch_model` and `list_models` tools on `ctx.tools`. Both
- * delegate to the `sessionController` service lazily, so the package mounts
- * in every preset; only a call in a controller-less deployment fails.
+ * delegate to Host services lazily — the catalog through `settingsController`,
+ * the selection through `sessionController` — so the package mounts in every
+ * preset; only a call in a deployment lacking the service it needs fails.
  * @param ctx - registrant context carrying the tool registry.
  * @param config - the row config, validated; its `fallback` list drives the ladder.
  */
@@ -150,7 +194,7 @@ export function apply(ctx: Context, config?: Config): void {
         }
       }
 
-      const catalog: ModelCatalog = await controller.modelCatalog()
+      const catalog = await readModelCatalog(ctx)
       const available = candidates.find((c) => isLiveInCatalog(catalog, c.provider, c.model))
       if (available === undefined) {
         const failures = catalog.failures.map((f) => `${f.id} — ${f.message}`).join('; ')
@@ -172,8 +216,13 @@ export function apply(ctx: Context, config?: Config): void {
 
       const usedFallback = selected.provider !== args.provider || selected.model !== args.model
       if (usedFallback) {
-        const position = candidates.findIndex((c) => c.provider === selected.provider && c.model === selected.model)
-        text += ` The requested route was unavailable; priority ${position + 1} of ${candidates.length} was used instead.`
+        // Number the fallback ladder the way its config documents it — entries
+        // 1..N of `fallback` — not the internal candidate list, which carries
+        // the requested route at index 0 and would report the first fallback as
+        // "priority 2 of 3".
+        const position = fallback?.findIndex((route) => route.provider === selected.provider && route.model === selected.model) ?? -1
+        const total = fallback?.length ?? 0
+        if (position >= 0) text += ` The requested route was unavailable; priority ${position + 1} of ${total} was used instead.`
       }
       return text
     },
@@ -190,7 +239,7 @@ export function apply(ctx: Context, config?: Config): void {
     execute: async () => {
       const controller = ctx.get('sessionController')
       if (controller === undefined) throw new Error('list_models: the session controller is not available in this deployment')
-      const catalog: ModelCatalog = await controller.modelCatalog()
+      const catalog = await readModelCatalog(ctx)
       const lines = [`Default: ${catalog.default.provider}/${catalog.default.model}`]
       for (const group of catalog.groups) {
         lines.push(group.name === group.id ? group.id : `${group.id} (${group.name}):`)

@@ -9,8 +9,11 @@
  * loader injection metadata.
  *
  * The two halves live on different services as of DSH 0.3.0: the read side
- * (the catalog) moved to the `settingsController` service with the `models`
- * remote namespace, while `session/selectModel` stayed on `sessionController`.
+ * (the catalog) belongs to the `modelController` service — `catalog()` behind
+ * the `models` remote namespace, `packages/api/settings-controller/src/models.ts:144`
+ * — while `session/selectModel` stayed on `sessionController`. The package that
+ * declares it is `@deepseek-ai/dsh-api-settings-controller`, whose `SettingsController`
+ * is a sibling that exposes settings documents, not models.
  * A build pinned to the pre-0.3.0 layout calls `sessionController.modelCatalog()`
  * and fails at call time with `controller.modelCatalog is not a function` —
  * `switch_model` survives that break and `list_models` does not, which is why
@@ -68,7 +71,7 @@ export declare function validateConfig(value: unknown): Config;
 export declare const Config: StandardSchemaV1<unknown, Config>;
 /**
  * Register the `switch_model` and `list_models` tools on `ctx.tools`. Both
- * delegate to Host services lazily — the catalog through `settingsController`,
+ * delegate to Host services lazily — the catalog through `modelController`,
  * the selection through `sessionController` — so the package mounts in every
  * preset; only a call in a deployment lacking the service it needs fails.
  * @param ctx - registrant context carrying the tool registry.

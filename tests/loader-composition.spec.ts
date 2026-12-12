@@ -52,7 +52,7 @@ const mockState: { selectCalls: SessionSelectModelRequest[]; catalogCalls: numbe
 /**
  * Test-only stand-in for the web-surface `sessionController` service: the same
  * method the tools delegate a selection to, plus the separate
- * `settingsController` that owns the catalog as of DSH 0.3.0. Both are provided
+ * `modelController` that owns the catalog as of DSH 0.3.0. Both are provided
  * so the loaded plugin resolves the same two-service shape the web profile has.
  */
 const MockSessionController = {
@@ -74,10 +74,10 @@ const MockSessionController = {
 }
 
 /** The catalog half, on its own service — deliberately not on the session controller. */
-const MockSettingsController = {
-  name: 'mock-settings-controller',
+const MockModelController = {
+  name: 'mock-model-controller',
   apply(ctx: Context): void {
-    ctx.provide('settingsController', {
+    ctx.provide('modelController', {
       async catalog(): Promise<ModelCatalog> {
         mockState.catalogCalls += 1
         return CATALOG
@@ -145,7 +145,7 @@ async function boot(withController: boolean): Promise<Context> {
     "- name: '@deepseek-ai/dsh-session-projection'",
     "- name: '@deepseek-ai/dsh-tool-registry-native'",
     "- name: '@deepseek-ai/dsh-tool-model-switch'",
-    ...(withController ? ["- name: 'mock-session-controller'", "- name: 'mock-settings-controller'"] : []),
+    ...(withController ? ["- name: 'mock-session-controller'", "- name: 'mock-model-controller'"] : []),
     '',
   ].join('\n'))
 
@@ -163,7 +163,7 @@ async function boot(withController: boolean): Promise<Context> {
     ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
     ['@deepseek-ai/dsh-tool-model-switch', ToolModelSwitch],
     ['mock-session-controller', MockSessionController],
-    ['mock-settings-controller', MockSettingsController],
+    ['mock-model-controller', MockModelController],
   ])
   ctx.loader.internal = {
     version: 'v2',

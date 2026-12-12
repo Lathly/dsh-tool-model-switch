@@ -3,7 +3,7 @@
  * to the Host services, the pinned model-visible result texts, and the
  * call-time failures of a deployment missing the service a call needs. As of
  * DSH 0.3.0 the two halves are two services — `catalog()` on
- * `settingsController`, `selectModel()` on `sessionController` — so the
+ * `modelController`, `selectModel()` on `sessionController` — so the
  * stand-ins are split too: a single object carrying both methods would let a
  * build that still reads `sessionController.modelCatalog()` pass this file.
  * The real services are exercised by the loader-composition spec.
@@ -69,7 +69,7 @@ interface MockControllerState {
 }
 
 /** One controller stand-in recording its calls and optionally failing selectModel. */
-function mockController(selectError?: Error): { state: MockControllerState; sessionController: unknown; settingsController: unknown } {
+function mockController(selectError?: Error): { state: MockControllerState; sessionController: unknown; modelController: unknown } {
   const state: MockControllerState = { selectCalls: [], catalogCalls: 0 }
   const sessionController = {
     async selectModel(request: SessionSelectModelRequest) {
@@ -86,13 +86,13 @@ function mockController(selectError?: Error): { state: MockControllerState; sess
   }
   // The catalog is its own service: the session controller deliberately carries
   // no catalog method, so a regression to the pre-0.3.0 call shape fails here.
-  const settingsController = {
+  const modelController = {
     async catalog(): Promise<ModelCatalog> {
       state.catalogCalls += 1
       return CATALOG
     },
   }
-  return { state, sessionController, settingsController }
+  return { state, sessionController, modelController }
 }
 
 interface Bench {
@@ -117,7 +117,7 @@ async function harness(withController: boolean, selectError?: Error, config?: To
   const mock = mockController(selectError)
   if (withController) {
     ctx.provide('sessionController', mock.sessionController)
-    ctx.provide('settingsController', mock.settingsController)
+    ctx.provide('modelController', mock.modelController)
   }
   const fiber = config !== undefined
     ? await ctx.plugin(ToolModelSwitch, config)
